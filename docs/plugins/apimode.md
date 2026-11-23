@@ -62,7 +62,7 @@
 - 静默失败：拿不到 deepseek provider 只打 warning、计数不安装（main.py:530-532）；计数异常只 warning 不影响聊天（main.py:543-544,551-553）；provider watch 异常只 warning（main.py:592-593）。
 - `/切换` 写完配置 8 秒后重启（main.py:362-372,721,732）；重启窗口里改配置会被覆盖（THIRD-PARTY-API.md:436）。
 - 省 token 截断 `req.contexts` 只在 `save_token` 开时生效（main.py:424-428）；`history_keep` 由 dashboard 写（THIRD-PARTY-API.md:300-301）。
-- 卸载本地模型后 DeepSeek 报错无本地 fallback（THIRD-PARTY-API.md:341）。
+- 兜底 provider 只写「切换后仍然启用」的项（main.py:301-315）：本地/第三方互斥，对方的 provider 同一轮已被 `enable=false`，所以列表实际为空。以前写死 `["local-llama"]`（第三方）/ `["deepseek"]`（本地）指向已停用 provider，框架每次 LLM 请求都刷两条 `WARN`（`Provider xxx was not found` + `Fallback chat provider xxx not found, skip`）。
 - 本插件不通过 event extra 传递模式；跨插件只能读上述配置文件或调用顶层函数。
 
 ## 8. 代码依据

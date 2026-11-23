@@ -73,4 +73,4 @@
 - 升级：本插件是本地自写目录，AstrBot 升级不覆盖；但 `repeat.json` 与插件同目录，手工替换插件目录时会被一起覆盖（**待确认**：无独立仓库同步记录）。
 
 ## 8. 代码依据
-`main.py:1-30`（设计说明/优先级注释）、`43-57`（声明与默认值）、`47`（CONFIG_PATH）、`60-103`（load_config/_config mtime 缓存）、`105-113`（_pure_text）、`115-182`（echo 全钩子：过滤/计数/门槛/冷却/发送/stop_event）；交叉核对 `access/main.py:42-54,316-359`、`basicz/main.py:1487-1560`、`furcon/main.py:1059-1061`、`group_chat_context.py:514-515,826`、`dashboard/app.py:58-59`（无 repeat 配置路径）。
+`main.py:1-30`（设计说明/优先级注释）、`43-57`（声明与默认值）、`47`（CONFIG_PATH）、`60-103`（load_config/_config mtime 缓存）、`105-113`（_pure_text）、`115-182`（echo 全钩子：过滤/计数/门槛/冷却/发送/stop_event）；交叉核对 `access/main.py:42-54,316-359`、`basicz/main.py:1487-1560`、`furcon/main.py:1059-1061`、`group_chat_context.py:514-515,849`、`dashboard/app.py:58-59`（无 repeat 配置路径）。

@@ -340,6 +340,8 @@ DeepSeek 开放平台账单 = 四路之和，dashboard「总览 → 全账户 To
 
 ⚠️ 卸载后本地 fallback 不可用：DeepSeek 报错时没有备用模型。要恢复就 `/切换 api 本地`。
 
+> 2026-11-23 起 `fallback_provider_ids` 不再写死 `local-llama`：本地 provider 此时是停用的，写进去框架每次请求都会刷两条 WARN（`Provider local-llama was not found` / `Fallback chat provider ... not found, skip`）。现在 apimode 切换后只保留「真正启用中」的兜底项（互斥模式下为空），行为等价、日志干净。
+
 ---
 
 ## 12. 本地优化开关与记忆提示词
@@ -387,7 +389,7 @@ DeepSeek 开放平台账单 = 四路之和，dashboard「总览 → 全账户 To
 | 动作 | 结果 |
 |---|---|
 | `agent_runner.config.model.provider_id` | `local-llama` → `deepseek` |
-| `fallback_provider_ids` | `["local-llama"]`（本地兜底，但此时本地已卸载） |
+| `fallback_provider_ids` | `[]`（本地 provider 已停用，写进去只会每请求刷两条 WARN） |
 | provider 启用位 | `local-llama`、`vl-ocr` 关；`deepseek` 开 |
 | `reply.json` | `meme_chance=0`、`text_rules=[]`、`dual_judge=false`、`thinking=false` |
 | DeepSeek 参数 | `thinking.type=disabled`、`temperature=0.8`、`max_tokens` 保留 |

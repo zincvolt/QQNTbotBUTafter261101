@@ -19,9 +19,9 @@
 
 ## 3. 输入（别人给它什么）
 
-**事件字段**：`event.message_str`（判定文本）、`event.get_message_type()`（非群聊直接 False，`group_chat_context.py:826`）、`event.is_at_or_wake_command`（@/唤醒直通不判，`828`）、`event.get_group_id()` / `event.unified_msg_origin`（分组状态键）、`event.get_messages()`（Plain/Image/Json 才触发，`main.py:70-74`）。
+**事件字段**：`event.message_str`（判定文本）、`event.get_message_type()`（非群聊直接 False，`group_chat_context.py:849`）、`event.is_at_or_wake_command`（@/唤醒直通不判，`851`）、`event.get_group_id()` / `event.unified_msg_origin`（分组状态键）、`event.get_messages()`（Plain/Image/Json 才触发，`main.py:70-74`）。
 
-**`event.get_extra` 键**：`handlers_parsed_params`（`main.py:89`，指令已匹配则不记群上下文）、`_judge_inflight_owned`（本插件写，`main.py:85` 供 `after_message_sent` 判断释放权）、`_clean_group_context_session`（读，无设置方）、`judge_unknown` / `_judge_unknown_hinted`（`on_req_llm` 写读，`group_chat_context.py:1853`）。
+**`event.get_extra` 键**：`handlers_parsed_params`（`main.py:89`，指令已匹配则不记群上下文）、`_judge_inflight_owned`（本插件写，`main.py:85` 供 `after_message_sent` 判断释放权）、`_clean_group_context_session`（读，无设置方）、`judge_unknown` / `_judge_unknown_hinted`（`on_req_llm` 写读，`group_chat_context.py:1875`）。
 
 **读的配置文件**（mtime 缓存）：
 - `data/judge.json`（`load_judge_config`，`group_chat_context.py:399`）：本地判官 prompt、summon、规则。
@@ -53,7 +53,7 @@
 | `repeat` / `basicz` | 顺序 | 判官必须在它们之后：复读命中 `stop_event` 时不该再主动回复（拆分后靠 `JUDGE_BAND` 保证，见 §8） |
 | `vision_context` | extra 键契约 | `vision_judge_wake` 只由判官放行时置位（`810,877,890`） |
 | `apimode` | 文件耦合 | 判官读 `api_mode.json`/`cmd_config.json` 判模式与额度；写回 `judge_api.json` 的 `used` |
-| `private_settle` | 无直接调用 | 私聊判官第一行就短路（`826`），私聊等待是另一条独立链 |
+| `private_settle` | 无直接调用 | 私聊判官第一行就短路（`849`），私聊等待是另一条独立链 |
 | `basicz` | 同钩子不同阶段 | 判官 `on_llm_request(priority=-1)` 在途硬锁；basicz gate 在 `on_waiting_llm_request`（更早阶段），两条链 |
 
 ## 6. 配置与面板
@@ -65,8 +65,15 @@
 
 ## 8. 拆分出处与行为不变保证
 2026-11-23 从内置星拆出。为逐行等价做了三处对齐：
-1. **判定核心** `group_chat_context.py` 与拆分前内置文件**逐字节一致**（diff 验证）。
+1. **判定核心** `group_chat_context.py` 拆分时与内置文件**逐字节一致**（diff 验证）；1.0.1 只改了读图 provider 查找一处（见 §9），判定逻辑未动。
 2. **4 个钩子的函数体**照搬内置 `main.py`，只换实例化来源；`on_llm_request/response/after_message_sent` 用 `priority=-1` 锁定原"外部插件之后"位置。
 3. **`on_message` 顺序**改用 access 的 `JUDGE_BAND` 末档锁定，替代原"内置星最后加载"的隐式顺序（更稳健，不依赖加载顺序）。
 
-验证：venv `py_compile` 通过；运行期 `import data.plugins.astrbot_plugin_judge.main` 成功且 4 钩子齐全；重启后 access 分档仍 42 handlers（一减一增，无重复/丢失），无 ERROR/WARNING，6185 健康。拆分前补丁历史见 [PROJECT.md §14](../PROJECT.md)。
+验证：venv `py_compile` 通过；运行期 `import data.plugins.astrbot_plugin_judge.main` 成功且 4 钩子齐全；重启后 access 分档 43 handlers（判官一减一增，无重复/丢失），无 ERROR/WARNING，6185 健康。拆分前补丁历史见 [PROJECT.md §14](../PROJECT.md)。
+
+## 9. 1.0.1 修复：读图 provider 不再刷 WARN
+`get_image_caption` 原用 `context.get_provider_by_id(id)`：该接口对「配置里写了 id 但 provider 没启用」会打 `WARN: Provider xxx was not found`，而 `provider_ltm_settings.image_caption_provider_id` 指向本地 VL（`vl-ocr`），第三方模式下它是停用的 → 判官每遇到一张图就一条 WARN + 一条 `获取图片描述失败` ERROR。
+
+现改为 `_find_enabled_provider()`（`group_chat_context.py:787`）：只在 `context.get_all_providers()`（框架里只装启用中的 provider）里按 id 静默查找，取不到就返回空串按「没有描述」降级，`_format_message` 降级成 `[Image]` 而不是 `[Image: ]`。
+
+> 附：日志里那两条每次请求都出现的高频 WARN（`Provider local-llama was not found` + `Fallback chat provider local-llama not found, skip`）**不是判官打的**，是 apimode 把 `fallback_provider_ids` 写死成已停用的 provider 导致，已在 apimode 1.1.4 修正（见 [apimode.md](apimode.md)）。判官只是主动接话会触发 LLM 请求，所以看起来像它在报。

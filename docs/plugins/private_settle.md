@@ -51,7 +51,7 @@
 | `astrbot_plugin_basicz` 闸门 | 钩子顺序 | `hold_private` 在 `on_waiting_llm_request(maxsize)`，`basicz.gate` 在 `on_waiting_llm_request()` 默认 0（`basicz/main.py:1493`），所以等待/合并发生在注入防护、要表情、在途 busy、冷却、并发上限之前；本插件不碰 basicZ 的 `_busy` |
 | basicZ **在途锁** | 时机对齐、互不共享 | basicZ `_busy[umo]` 由 `on_llm_response`/`after_message_sent` 释放（`basicz/main.py:1487,1562-1570`）；本插件 `_inflight` 也在同两处清，但只做排队、不做丢弃。basicZ 的 busy 用于丢弃非 @ 消息，两套锁独立 |
 | AstrBot **session 锁** | 排队原因 | 私聊里 basicZ 走 @/唤醒直通、不置 busy（`basicz/main.py:1530-1536`），但 AstrBot session 锁会把同会话 LLM 请求串行化；B、C 若都在 A 生成期间过钩子，会各回一条，所以 owner 在 settle 前先等 `_inflight`（`main.py:263-276`，`PRIVATE-CHAT.md:82-85`） |
-| **follow-up**（判官追文 `?`） | 私聊无此链路 | 判官 `need_active_reply` 对非群消息直接 `return False`（`group_chat_context.py:826`），`followup_enable/followup_gap` 只在群判官分支使用（`group_chat_context.py:514-515,1146-1157`）；本插件不写 extra 键给 follow-up，两者无直接契约 |
+| **follow-up**（判官追文 `?`） | 私聊无此链路 | 判官 `need_active_reply` 对非群消息直接 `return False`（`group_chat_context.py:849`），`followup_enable/followup_gap` 只在群判官分支使用（`group_chat_context.py:514-515,1169-1180`）；本插件不写 extra 键给 follow-up，两者无直接契约 |
 | `astrbot_plugin_ltm` | 文本下游 | 合并后的 `event.message_str` 成为私聊 `learn_from_turn` 的抽取输入（`ltm/main.py:1048`）；两插件 `on_llm_response` 同为默认 0，先后**待确认** |
 | `astrbot_plugin_meme_manager` | 图片/表情 | 合并图片留在 `message_obj.message`，basicZ 读图与 meme 识图照常；私聊表情走 `meme_dm.json` 的本地补丁（`PRIVATE-CHAT.md §4`），**升级 meme_manager 会覆盖补丁**（`PROJECT.md §14`） |
 | `astrbot_plugin_access` | 白名单同源、无 import | 只读 `cmd_config.json` 的同一份 `id_whitelist`，不调用 `unified_perm`；`whitelist_only=false` 时对所有人生效，与 `/私聊` 闸门口径可能不一致 |
@@ -77,4 +77,4 @@
 - 升级：本插件自写目录不会被 AstrBot 升级覆盖；但依赖的 meme_manager 私聊补丁会被其升级覆盖，需重打（`PROJECT.md §14`）。
 
 ## 8. 代码依据
-`main.py:1-28`（设计说明/优先级）、`42-62`（声明与默认值）、`64-110`（配置加载/clamp）、`113-149`（白名单）、`152-167`（图片提取）、`170-182`（内存状态）、`184-320`（主钩子：放行/并入/在途/窗口）、`322-346`（合并写回）、`348-370`（让位）、`374-394`（在途三钩子）；交叉核对 `PRIVATE-CHAT.md:1-5,33-45,61-85,90-112,152-171,183-211`、`PROJECT.md:300-324,434-445`、`basicz/main.py:1487-1570`、`group_chat_context.py:514-515,826,1146-1157`、`dashboard/app.py:59,2057-2116`、`access/main.py:42-47,316-359`、`ltm/main.py:1048`。
+`main.py:1-28`（设计说明/优先级）、`42-62`（声明与默认值）、`64-110`（配置加载/clamp）、`113-149`（白名单）、`152-167`（图片提取）、`170-182`（内存状态）、`184-320`（主钩子：放行/并入/在途/窗口）、`322-346`（合并写回）、`348-370`（让位）、`374-394`（在途三钩子）；交叉核对 `PRIVATE-CHAT.md:1-5,33-45,61-85,90-112,152-171,183-211`、`PROJECT.md:300-324,434-445`、`basicz/main.py:1487-1570`、`group_chat_context.py:514-515,849,1169-1180`、`dashboard/app.py:59,2057-2116`、`access/main.py:42-47,316-359`、`ltm/main.py:1048`。

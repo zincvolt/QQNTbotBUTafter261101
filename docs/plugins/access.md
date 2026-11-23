@@ -24,7 +24,7 @@
 
 ## 4. 输出（它给别人什么）
 
-- **`event.set_extra` 键与值**：向框架私有的 `handlers_parsed_params` 字典写入 `__access_cmd__ = {"cmd": cmd}`（仅当该 extra 已存在且为空 dict，main.py:582-586）。**真实作用是让空 dict 变成非空**——框架 `builtin_stars/astrbot/main.py:214`（决定是否记入群上下文）与判官 `group_chat_context.py:1882`（inflight 硬锁判断"是不是指令"）都用 `bool(get_extra("handlers_parsed_params"))` 只读真假，不读 `__access_cmd__` 子键。所以这是**内部指令信号、不面向用户/面板**：键值本身无消费者，但"写没写"会影响这两处行为。
+- **`event.set_extra` 键与值**：向框架私有的 `handlers_parsed_params` 字典写入 `__access_cmd__ = {"cmd": cmd}`（仅当该 extra 已存在且为空 dict，main.py:582-586）。**真实作用是让空 dict 变成非空**——框架 `builtin_stars/astrbot/main.py:214`（决定是否记入群上下文）与判官 `group_chat_context.py:1905`（inflight 硬锁判断"是不是指令"）都用 `bool(get_extra("handlers_parsed_params"))` 只读真假，不读 `__access_cmd__` 子键。所以这是**内部指令信号、不面向用户/面板**：键值本身无消费者，但"写没写"会影响这两处行为。
 - **改写 req.system_prompt / req.prompt / 工具列表**：无。
 - **`stop_event`**：热群关键词被拦、自有指令处理完、权限不足三种（main.py:539,574,591）。
 - **发消息**：`event.send` 发图卡或纯文字兜底（main.py:222-231）；图卡由 `card_render.render_text_card` 写到 `D:\QQNTBOT\data\access_cards`（card_render.py:62,65-88），绘卡失败静默降级为文字。

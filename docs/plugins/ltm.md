@@ -59,7 +59,7 @@
 |---|---|---|
 | `astrbot_plugin_access` | 跨插件 import 权限判定（`main.py:124-132`） | ImportError 时降级本地名单 `{1154487120}` + `event.role == "admin"`；`access/main.py:99` 把 `记忆`/`忘记` 默认判为 `user`，管理级子命令靠插件内 `_is_admin` 二道闸 |
 | `astrbot_plugin_basicz` | 共享 `event`/`req`，互不写对方状态 | basicZ 的 `on_llm_request` 只记录 system_prompt 日志（`basicz/main.py:1777`），ltm 只追加不覆盖；同优先级默认 0 的钩子执行先后**待确认** |
-| 判官 / `group_chat_context` | 无直接调用、不读判官 extra | 判官 `need_active_reply` 在私聊第一行就 `return False`（`group_chat_context.py:826`），私聊抽取只能靠 ltm 的 `on_llm_response`；群聊抽取读的是判官/上下文共享的 `platform_message_history`，不依赖判官是否放行（被 `stop_event` 的消息是否仍入库**待确认**） |
+| 判官 / `group_chat_context` | 无直接调用、不读判官 extra | 判官 `need_active_reply` 在私聊第一行就 `return False`（`group_chat_context.py:849`），私聊抽取只能靠 ltm 的 `on_llm_response`；群聊抽取读的是判官/上下文共享的 `platform_message_history`，不依赖判官是否放行（被 `stop_event` 的消息是否仍入库**待确认**） |
 | `astrbot_plugin_private_settle` | 文本链下游 | 私聊合并后 `event.message_str` 变 `"A\nB\nC"`，ltm `learn_from_turn` 拿到的就是合并文本（`main.py:1048`）；两者 `on_llm_response` 均为默认优先级，先后**待确认** |
 | `astrbot_plugin_meme_manager` / `vision_context` / `websearch` | 同挂 `on_llm_request` 注入不同内容 | 各自只动自己那部分 prompt，不共享 extra 键；meme_manager `priority=99999` 早于 ltm 默认 0（`meme_manager/main.py:444`） |
 | 向量 8097 / provider | 外部 HTTP | 不可用则静默降级：embed `None` → 退回最近记忆（`main.py:656-663`）；chat 失败跳过本轮（`main.py:847-851`）；第三方额度满也跳过（`main.py:558-559`） |
@@ -89,4 +89,4 @@
 - 升级：本插件是本地自写目录，AstrBot 升级不覆盖；但 `unified_perm` import 路径若随 access 重构变化，会静默降级为本地管理员名单。
 
 ## 8. 代码依据
-`main.py:39-53`（根目录detect）、`66-120`（额度账本）、`124-132`（access import/降级）、`143-201`（路径与常量）、`206-213`（槽位）、`265`（PROMPT_FILE）、`323-411`（乱码修复/配置/提示词加载）、`426-445`（归档）、`448-529`（init_db/facts 列）、`533-586`（embed/chat）、`628-693`（召回）、`768-818`（解析）、`876-986`（入库去重）、`990-1021`（注入钩子）、`1023-1060`（私聊学习钩子）、`1064-1132`（扫描/去重循环）、`1134-1323`（过期/清理/去重）、`1325-1421`（扫描器）、`1425-1493`（指令）；交叉核对 `access/main.py:99`、`access/unified_perm.py:64`、`basicz/main.py:1777`、`group_chat_context.py:826`、`dashboard/app.py:45,58,502-532,619,665,729,1261-1279`。
+`main.py:39-53`（根目录detect）、`66-120`（额度账本）、`124-132`（access import/降级）、`143-201`（路径与常量）、`206-213`（槽位）、`265`（PROMPT_FILE）、`323-411`（乱码修复/配置/提示词加载）、`426-445`（归档）、`448-529`（init_db/facts 列）、`533-586`（embed/chat）、`628-693`（召回）、`768-818`（解析）、`876-986`（入库去重）、`990-1021`（注入钩子）、`1023-1060`（私聊学习钩子）、`1064-1132`（扫描/去重循环）、`1134-1323`（过期/清理/去重）、`1325-1421`（扫描器）、`1425-1493`（指令）；交叉核对 `access/main.py:99`、`access/unified_perm.py:64`、`basicz/main.py:1777`、`group_chat_context.py:849`、`dashboard/app.py:45,58,502-532,619,665,729,1261-1279`。
