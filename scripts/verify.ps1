@@ -1,4 +1,4 @@
-# QQNTBOT 验证脚本
+﻿# QQNTBOT 验证脚本
 # 用途：改完代码后跑一遍，确认"真的生效了"，而不是"脚本没报错"。
 # 背景：本项目踩过三次 str.replace() 静默失败的坑（见 docs/LESSONS.md §1）。
 # 用法：在 PowerShell 里 `powershell -ExecutionPolicy Bypass -File scripts\verify.ps1`

@@ -14,11 +14,30 @@ print(f"共 {len(entries)} 条规则\n")
 for k, r in entries:
     print(f"{k:<12} {r}")
 funcs = re.search(r"def match_command[\s\S]*?(?=\nclass )", text).group(0)
-cities = re.search(r"CITY_NAMES = \[[\s\S]*?\n\]", text).group(0)
+# match_command 里会引用一堆顶层常量（CITY_NAMES / PROVINCES / EVENT_TIME_WORDS…）。
+# 以前只手工补 CITY_NAMES，插件加常量就得再改一次；这里把所有「字面量常量」
+# 一次性抄进执行环境，以后新增常量不用动本脚本。
+const_src = []
+for _node in ast.parse(text).body:
+    if isinstance(_node, ast.Assign) and len(_node.targets) == 1:
+        _tgt, _val = _node.targets[0], _node.value
+    elif isinstance(_node, ast.AnnAssign):
+        _tgt, _val = _node.target, _node.value  # 带类型标注的常量，如 EVENT_TIME_WORDS
+    else:
+        continue
+    if not isinstance(_tgt, ast.Name) or _val is None:
+        continue
+    try:
+        ast.literal_eval(_val)
+    except Exception:  # noqa: BLE001 - 非常量（调用/推导式）跳过
+        continue
+    seg = ast.get_source_segment(text, _node)
+    if seg:
+        const_src.append(seg)
 ns = {"re": re}
 exec('NAME_CALL = r"(阿灰|小灰|灰狼)"\nCOMMANDS = [\n'
      + "".join(f"    ({k!r}, re.compile({r!r})),\n" for k, r in entries)
-     + "]\n" + cities + "\n" + funcs, ns)
+     + "]\n" + "\n".join(const_src) + "\n" + funcs, ns)
 match = ns["match_command"]
 print("\n=== 样例 ===")
 for case in SAMPLES:

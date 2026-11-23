@@ -1,4 +1,4 @@
-# Stop the QQ bot stack (ASCII only, PowerShell 5.1 safe)
+﻿# Stop the QQ bot stack (ASCII only, PowerShell 5.1 safe)
 #
 #   powershell -ExecutionPolicy Bypass -File stop-all.ps1
 #   powershell -ExecutionPolicy Bypass -File stop-all.ps1 -KeepQQ      # keep QQ + NapCat
