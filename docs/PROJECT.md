@@ -435,14 +435,19 @@ SearXNG 不停：它是 Docker 容器（`restart=unless-stopped`），要停请 
 
 ## 14. 源码补丁（升级 AstrBot 后要重打）
 
+> **2026-11-23 判官拆分**：判官从 `builtin_stars\astrbot` 内置星拆成独立插件 `astrbot_plugin_judge`。
+> 原内置文件的 3 处判官补丁（原补丁 3/4/5）随之变成**插件自研代码，升级 AstrBot 不再覆盖**——
+> 这是拆分的最大收益。内置 `main.py` 已删掉全部判官钩子（只剩空 @ 等待 + 消息落库）；
+> 内置 `group_chat_context.py` 原文件保留仅为兼容两个单元测试的 import，主程序不再加载它。
+> `verify.ps1` 里补丁 3/4/5 的校验路径已同步改到插件目录。
+
 | 文件 | 改了什么 |
 |---|---|
 | `core\pipeline\whitelist_check\stage.py` | 未授权私聊自动回一句；2026-11-20 加 `_has_real_content()`：空文本系统事件（聊天精灵引导等）/戳一戳/合并转发静默拦截，不再回未授权（此前空事件批量触发骚扰）；同日 `process()` 改为实时读配置（配合 astrbot_plugin_access 的 /私聊 指令在线改白名单，即时生效不用重启） |
 | `core\pipeline\respond\stage.py` | `human` 分段间隔（0.45s + 字数/7） |
-| `builtin_stars\astrbot\group_chat_context.py` | 判官 `method=judge` + 按群自动接话开关；2026-11-19 加本地/第三方双后端、追问直通、条数前处理、时间窗内消息过少时按条数兜底；2026-11-20 加读 access `group_flags.json`：`/群聊 接话关` 的群判官在规则/LLM 之前整体短路（连召唤词也不接，与 peer 的 @ 拦截同口径），判官 token 零浪费；2026-11-21 加 `_mark_judge_wake`：判官放行（含概率兜底）时给 event 打 `vision_judge_wake` 标，vision_context 据此只在消息谈图时才注入历史图描述（召唤词直通/必答规则/艾特不打标，注入行为不变）；同日第三方判官 `recent_max` clamp 8→30、本地判官硬编码 8 条→12 条（配套 `judge.json`/`judge_api.json` 的「未知全貌不随意发言，看未判别的这几条」规则）；同日 API 判官支持 `?`=看不懂：框架取更早 12 条重判一次（跳缓存）【2026-11-22 改：第二次仍 `?` 默认判不接，不再放行让主模型问「你们在说啥」；新增 `followup_enable`/`followup_gap`（同群 120s 内不重复追文）/`unknown_reply`（`silent` 默认 / `ask` 旧行为），提示词收紧 `?` 只在「明显冲它来但缺前因」时输出】；同日加 `main_budget_exhausted()`：读 `api_mode.json` 今日用量，主对话额度耗尽（apimode 已拦死主动回复）时判官在条数限制后短路跳过、不花判官 token，召唤词直通不受影响，缺账本 fail-open；同日晚开关重命名：`reply_at`(接话)→`auto_chat`(主动冒泡)、`proactive`(主动发言)→`warmup`(热群)，旧键读取时自动映射，`need_active_reply` 短路改判 `auto_chat`；`main_budget_exhausted(group_id)` 加可选群号，分群额度耗尽也跳过判官 |
-| `builtin_stars\astrbot\main.py` | 主动接话缺会话时自动创建；`on_llm_response` 记录 bot 最近一句给第三方判官 |
-| `builtin_stars\astrbot\main.py` | `GeneratorExit` 不算错误（stop 事件时不再刷红字） |
-| `core\updater.py` | 禁止自动升级（`LOCAL_UPDATES_DISABLED`），保护上面 5 处补丁 |
+| `data\plugins\astrbot_plugin_judge\group_chat_context.py`（原 `builtin_stars\astrbot\` 同名文件） | 判官 `method=judge` + 按群自动接话开关；2026-11-19 加本地/第三方双后端、追问直通、条数前处理、时间窗内消息过少时按条数兜底；2026-11-20 加读 access `group_flags.json`：`/群聊 接话关` 的群判官在规则/LLM 之前整体短路（连召唤词也不接，与 peer 的 @ 拦截同口径），判官 token 零浪费；2026-11-21 加 `_mark_judge_wake`：判官放行（含概率兜底）时给 event 打 `vision_judge_wake` 标，vision_context 据此只在消息谈图时才注入历史图描述（召唤词直通/必答规则/艾特不打标，注入行为不变）；同日第三方判官 `recent_max` clamp 8→30、本地判官硬编码 8 条→12 条（配套 `judge.json`/`judge_api.json` 的「未知全貌不随意发言，看未判别的这几条」规则）；同日 API 判官支持 `?`=看不懂：框架取更早 12 条重判一次（跳缓存）【2026-11-22 改：第二次仍 `?` 默认判不接，不再放行让主模型问「你们在说啥」；新增 `followup_enable`/`followup_gap`（同群 120s 内不重复追文）/`unknown_reply`（`silent` 默认 / `ask` 旧行为），提示词收紧 `?` 只在「明显冲它来但缺前因」时输出】；同日加 `main_budget_exhausted()`：读 `api_mode.json` 今日用量，主对话额度耗尽（apimode 已拦死主动回复）时判官在条数限制后短路跳过、不花判官 token，召唤词直通不受影响，缺账本 fail-open；同日晚开关重命名：`reply_at`(接话)→`auto_chat`(主动冒泡)、`proactive`(主动发言)→`warmup`(热群)，旧键读取时自动映射，`need_active_reply` 短路改判 `auto_chat`；`main_budget_exhausted(group_id)` 加可选群号，分群额度耗尽也跳过判官 |
+| `data\plugins\astrbot_plugin_judge\main.py`（原 `builtin_stars\astrbot\main.py`） | 主动接话缺会话时自动创建；`on_llm_response` 记录 bot 最近一句给第三方判官；`GeneratorExit` 不算错误（stop 事件时不再刷红字）。拆分后这 4 个钩子从内置星整体搬到插件，`on_llm_request`/`on_llm_response`/`after_message_sent` 用 `priority=-1` 锁定「排在外部插件之后」的原位置，`on_message` 靠 access 的 `JUDGE_BAND` 末档锁定原位置 |
+| `core\updater.py` | 禁止自动升级（`LOCAL_UPDATES_DISABLED`），保护剩余 2 处真正的内核补丁 |
 | `data\plugins\astrbot_plugin_meme_manager\main.py` | **插件补丁**（升级该插件会覆盖）：2026-11-23 `_apply_request_prompt` 在纯分类标记模式下先定策略——群聊按 `generation.emotion.probability` 掷骰，未命中的轮次直接 strip 表情提示并摘掉表情工具；私聊按 `data/meme_dm.json` 的 `off/llm/random` 走（`off` 不注入，`llm` 预置 `meme_manager_send_probability_hit=True` 把决定权交给模型）。原版每轮无条件注入分类表（12 分类 + 发送格式 + 防泄露说明，实测 817 字 ≈ 500 token），既白烧 token 又让模型倾向每条都配图 |
 | `data\plugins\astrbot_plugin_meme_manager\utils.py`、`mixins\event_handlers.py` | **插件补丁**：`utils.dm_meme_mode()` 按 mtime 读私聊策略；`_inject_meme_prompt_impl` 在注入后给私聊追加一句「默认只回文字，情绪明显且贴切才配 1 张」，避免模型把「可以配图」当义务 |
 

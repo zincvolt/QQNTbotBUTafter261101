@@ -5,18 +5,19 @@
 
 ## 范围与口径
 
-- **自写插件**（12 个）：`author: local` / `zincvolt`，本项目的核心逻辑，逐份建文档。
+- **自写插件**（13 个）：`author: local` / `zincvolt`，本项目的核心逻辑，逐份建文档。
 - **官方/内置插件**：只登记来源、版本、职责一句话，**不写接口文档**——它们随上游升级变动，且本项目不改其源码（meme_manager 的本地补丁例外，记在 [PROJECT.md §14](../PROJECT.md)）。
 - 文档中「待确认」= 全仓 grep 未找到明确消费方/赋值点，不臆测。所有 `文件:行号` 均按核对时的源码，行号会随改动漂移，以源码为准。
 
 ---
 
-## 一、自写插件（12 个，逐份文档）
+## 一、自写插件（13 个，逐份文档）
 
 | 插件 | 一句话职责 | 文档 |
 |---|---|---|
 | **access** | 统一斜线指令三档鉴权（公开/管理/超管）+ 加载时重排全部消息 handler 优先级；对外稳定契约 `unified_perm`、`card_render` | [access.md](access.md) |
 | **apimode** | 本地/第三方模式切换与真相（`provider_id`）、token 额度闸、输出审查、provider 守护；靠改写配置文件与 basicz/判官耦合 | [apimode.md](apimode.md) |
+| **judge** | 判官（群聊选择性接话）：判定要不要开口 + 话段聚合/在途硬锁/追文/额度短路，双后端 `judge.json` + `judge_api.json`；2026-11-23 从框架内置星拆出 | [judge.md](judge.md) |
 | **basicz** | 群聊基础行为层：要不要开口 → 改 prompt 与图片 → 改回复；6 个钩子串成链，单向依赖 access | [basicz.md](basicz.md) |
 | **creator** | 创造者专属通道：`tell_creator` 工具、日志监控、健康探测、好感度、主动搭话（全走创造者私聊） | [creator.md](creator.md) |
 | **dice** | 骰娘：精确匹配 `/r`（5 个别名），`maxsize` 指令钩子三分支全 `stop_event`，纯函数掷骰 | [dice.md](dice.md) |
@@ -36,7 +37,7 @@
 | **astrbot** | AstrBot Team（内置） | 4.4.0 | 框架内置基础能力 | `astrbot/builtin_stars/astrbot/`，随框架升级，不写文档 |
 | **builtin_commands** | Soulter（内置） | 0.0.1 | 框架内置指令（如 `/reset`） | `astrbot/builtin_stars/builtin_commands/`，随框架升级，不写文档 |
 
-> 另：判官 `group_chat_context.py` 是**框架内置模块**（非 Star 插件），本项目对其打过话段聚合/追文补丁，见 [PROJECT.md §14](../PROJECT.md) 与 [THIRD-PARTY-API.md §14.6](../THIRD-PARTY-API.md)。它不在插件文档范围，但被多份文档作为协作方引用。
+> 判官 2026-11-23 起是自写插件 `astrbot_plugin_judge`（见上表 [judge.md](judge.md)）。此前它是框架内置星 `astrbot` 里的 `group_chat_context.py`，拆分前的补丁历史见 [PROJECT.md §14](../PROJECT.md) 与 [THIRD-PARTY-API.md §14.6](../THIRD-PARTY-API.md)。旧内置文件仅保留供单元测试 import，主程序不再加载。
 
 ---
 
@@ -48,11 +49,11 @@
 |---|---|---|
 | `unified_perm.get_level/is_admin/is_super/admin_qqs` | access → apimode/furcon/ltm/visionmode/creator | Python import（函数） |
 | `card_render.render_text_card` | access → furcon | Python import（函数） |
-| `WELCOME_TEXT` / `group_flags.json` | access → basicz / 框架判官 | import + 只读共享文件 |
-| `vision_judge_wake` extra | 框架判官补丁 → vision_context | `event.get_extra` 布尔标记 |
+| `WELCOME_TEXT` / `group_flags.json` | access → basicz / judge | import + 只读共享文件 |
+| `vision_judge_wake` extra | judge → vision_context | `event.get_extra` 布尔标记 |
 | `captions` 表 (`vision_cache.db`) | vision_context ⇄ basicz / meme_manager | SQLite 共享表 |
 | `vision_mode.json` | apimode / visionmode / dashboard → vision_context / basicz | 文件 + mtime 缓存（按 mtime 立即跟随） |
-| `api_mode.json` / `reply.json` / `cmd_config.json` | apimode ↔ basicz / 框架判官 | 配置文件（真相是 `provider_id`） |
+| `api_mode.json` / `reply.json` / `cmd_config.json` | apimode ↔ basicz / judge | 配置文件（真相是 `provider_id`） |
 | 消息 handler 优先级分档 | access → 全体 Star 插件 | 加载时改写 `extras_configs["priority"]` 并重排 |
 | 合并后的 `event.message_str` | private_settle → basicz / ltm / vision / 主模型 | 改写事件文本 + 图片链 |
 

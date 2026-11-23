@@ -23,9 +23,9 @@ Write-Host "=== 1. AstrBot 6 处源码补丁存活检查 ===" -ForegroundColor C
 $patches = @(
     @{ name = "1 未授权私聊回复";      file = "$ROOT\apps\AstrBot\astrbot\core\pipeline\whitelist_check\stage.py";        pat = "no_permission_reply|未授权" },
     @{ name = "2 human分段间隔";        file = "$ROOT\apps\AstrBot\astrbot\core\pipeline\respond\stage.py";                pat = "0\.45 \+ chars / 7" },
-    @{ name = "3 判官方法+按群开关";    file = "$ROOT\apps\AstrBot\astrbot\builtin_stars\astrbot\group_chat_context.py";   pat = "load_autoreply_config|_judge_reply" },
-    @{ name = "4 主动回复建会话";       file = "$ROOT\apps\AstrBot\astrbot\builtin_stars\astrbot\main.py";                 pat = "created conversation for proactive" },
-    @{ name = "5 GeneratorExit处理";    file = "$ROOT\apps\AstrBot\astrbot\builtin_stars\astrbot\main.py";                 pat = "except GeneratorExit" },
+    @{ name = "3 判官方法+按群开关";    file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\group_chat_context.py"; pat = "load_autoreply_config|_judge_reply" },
+    @{ name = "4 主动回复建会话";       file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\main.py";              pat = "created conversation for proactive" },
+    @{ name = "5 GeneratorExit处理";    file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\main.py";              pat = "except GeneratorExit" },
     @{ name = "6 禁止自动升级";         file = "$ROOT\apps\AstrBot\astrbot\core\updater.py";                               pat = "LOCAL_UPDATES_DISABLED = True" }
 )
 foreach ($p in $patches) {
