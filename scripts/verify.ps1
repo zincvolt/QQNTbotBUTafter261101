@@ -19,7 +19,7 @@ function Check-Step($name, [scriptblock]$test) {
     }
 }
 
-Write-Host "=== 1. AstrBot 6 处源码补丁存活检查 ===" -ForegroundColor Cyan
+Write-Host "=== 1. AstrBot 源码补丁 / 关键行为存活检查 ===" -ForegroundColor Cyan
 $patches = @(
     @{ name = "1 未授权私聊回复";      file = "$ROOT\apps\AstrBot\astrbot\core\pipeline\whitelist_check\stage.py";        pat = "no_permission_reply|未授权" },
     @{ name = "2 human分段间隔";        file = "$ROOT\apps\AstrBot\astrbot\core\pipeline\respond\stage.py";                pat = "0\.45 \+ chars / 7" },
@@ -27,6 +27,9 @@ $patches = @(
     @{ name = "4 主动回复建会话";       file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\main.py";              pat = "created conversation for proactive" },
     @{ name = "5 GeneratorExit处理";    file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\main.py";              pat = "except GeneratorExit" },
     @{ name = "6 禁止自动升级";         file = "$ROOT\apps\AstrBot\astrbot\core\updater.py";                               pat = "LOCAL_UPDATES_DISABLED = True" }
+    @{ name = "7 表情标记不吞动作";      file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_meme_manager\backend\meme_parser\parser.py"; pat = "还原成中文括号|无效的 &&" }
+    @{ name = "8 判官白名单前置";        file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\group_chat_context.py"; pat = "def group_allowed" }
+    @{ name = "9 接话关@也不接";         file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\group_chat_context.py"; pat = "接话已关" }
 )
 foreach ($p in $patches) {
     Check-Step $p.name { (Select-String -Path $p.file -Pattern $p.pat -Quiet) -eq $true }
