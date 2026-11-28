@@ -530,8 +530,14 @@
 
     <div class="two" style="margin-top:12px">
       <div>
-        <label>最近上下文条数</label>
+        <label>判官视野：最近几条（含它自己说的话）</label>
         <input id="jaRecent" type="number" min="1" max="30" step="1">
+        <div class="hint">判官看到的是独立时间线（<code>昵称: 内容</code>），不是「还没喂给主模型」的队列。调小=更省 token、更容易误接。</div>
+        <label style="display:flex;align-items:center;gap:8px;color:var(--text);margin-top:6px">
+          <input type="checkbox" id="jaCtxInject">
+          同一段群聊也注入给主模型（阿灰本人）
+        </label>
+        <div class="hint">关掉的话判官仍看得懂群聊，但阿灰只会拿到「点名它的那条」，容易答非所问。</div>
       </div>
       <div>
         <label>判官日限额（tokens，0=不限）</label>
@@ -546,7 +552,7 @@
       </div>
       <div>
         <label>每条上下文截断字数</label>
-        <input id="jaChars" type="number" min="20" max="200" step="10">
+        <input id="jaChars" type="number" min="20" max="400" step="10">
       </div>
     </div>
 
@@ -712,8 +718,25 @@
       <span class="hint" id="dmMemeMsg"></span>
     </div>
 
-    <label style="margin-top:12px">判定提示词（必须保留 {message}，可用 {recent} 和 {last_bot}）</label>
+    <label style="margin-top:12px">判定提示词（必须保留 {message}，可用 {recent}、{last_bot}、{persona}）</label>
     <textarea id="jaPrompt" rows="8" placeholder="加载中…"></textarea>
+    <div class="two" style="margin-top:10px">
+      <div style="display:grid;gap:8px">
+        <label style="display:flex;align-items:center;gap:8px;color:var(--text)">
+          <input type="checkbox" id="jaPersonaInject">
+          自动注入人格（data/persona.json）
+        </label>
+        <div class="hint">判官要知道这是谁，才能按人设判断该不该接。提示词里没有 {persona} 也会自动放在最前面。</div>
+        <label style="display:flex;align-items:center;gap:8px;color:var(--text)">
+          <input type="checkbox" id="jaLastBot">
+          提示词里附上「它刚说」（{last_bot}）
+        </label>
+      </div>
+      <div>
+        <label>人格注入字数上限（0=整份注入）</label>
+        <input id="jaPersonaChars" type="number" min="0" max="2000" step="50">
+      </div>
+    </div>
 
     <div style="margin-top:12px">
       <button class="primary" onclick="saveJudgeApi()">保存第三方判官</button>
@@ -733,8 +756,15 @@
     </div>
     <div class="two">
       <div>
-        <label>最近记住的事（可单条删除）</label>
-        <ul id="memlist2" style="max-height:320px;overflow:auto"><li class="empty">加载中…</li></ul>
+        <label>记忆列表（可置顶 / 删除）</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+          <input id="memFilter" placeholder="QQ 号，留空=全部" style="max-width:170px">
+          <label style="display:flex;gap:5px;align-items:center;font-size:12px;color:var(--text)">
+            <input type="checkbox" id="memDead" style="width:auto"> 含已失效
+          </label>
+          <button onclick="loadMemories()">刷新</button>
+        </div>
+        <ul id="memlist2" style="max-height:360px;overflow:auto"><li class="empty">加载中…</li></ul>
       </div>
       <div>
         <label>手动加记忆 · 勾选最近群聊里的消息</label>
@@ -1205,16 +1235,8 @@ async function refresh() {
       `<span>${esc(p.label)}</span><span>${p.rss_mb} MB</span><span>${p.uptime_min} 分钟</span>`
     ).join('') || '<span class="hint">没有相关进程</span>';
 
-    const mem = await (await fetch('/api/memories?t=' + Date.now())).json();
-    const memHtml = mem.items.length
-      ? mem.items.map(m => `<li style="display:flex;gap:8px;align-items:flex-start">
-          <span style="flex:1"><span class="meta">${esc(m.at)} · QQ ${esc(m.uid)}</span>${esc(m.text)}</span>
-          <button style="padding:2px 8px;font-size:11px;flex:none" onclick="delMemory(${m.id})">删</button>
-        </li>`).join('')
-      : '<li class="empty">还没有记忆</li>';
-    document.getElementById('memlist').innerHTML = memHtml;
-    const mem2 = document.getElementById('memlist2');
-    if (mem2) mem2.innerHTML = memHtml;
+    const mem = await (await fetch('/api/memories?limit=200&t=' + Date.now())).json();
+    renderMems(mem.items || []);
     document.getElementById('memTotal').textContent = st.memories;
     const ltm = st.ltm || {};
     document.getElementById('memExtract').textContent =
@@ -1430,10 +1452,10 @@ async function loadJudgeApi() {
   const j = await (await fetch('/api/judge/api')).json();
   document.getElementById('jaBase').value = j.api_base || '';
   document.getElementById('jaModel').value = j.model || '';
-  document.getElementById('jaRecent').value = j.recent_max ?? 3;
+  document.getElementById('jaRecent').value = j.recent_max ?? 12;
   document.getElementById('jaLimit').value = j.daily_limit ?? 0;
   document.getElementById('jaCache').value = j.cache_seconds ?? 30;
-  document.getElementById('jaChars').value = j.recent_chars ?? 60;
+  document.getElementById('jaChars').value = j.recent_chars ?? 250;
   document.getElementById('jaFallback').value = j.fallback_chance ?? 0.3;
   document.getElementById('jaBurstEnable').checked = j.burst_enable !== false;
   document.getElementById('jaInflightLock').checked = j.inflight_lock !== false;
@@ -1457,6 +1479,10 @@ async function loadJudgeApi() {
   document.getElementById('jaFollowupEnable').checked = j.followup_enable !== false;
   document.getElementById('jaFollowupGap').value = j.followup_gap ?? 120;
   document.getElementById('jaUnknownAsk').checked = j.unknown_reply === 'ask';
+  document.getElementById('jaPersonaInject').checked = j.persona_inject !== false;
+  document.getElementById('jaPersonaChars').value = j.persona_max_chars ?? 400;
+  document.getElementById('jaLastBot').checked = j.include_last_bot !== false;
+  document.getElementById('jaCtxInject').checked = j.context_inject !== false;
   document.getElementById('jaKeyState').textContent = j.api_key_set
     ? '已配置独立密钥（输入新值可替换）'
     : '未配置，当前沿用主模型密钥';
@@ -1473,11 +1499,11 @@ async function saveJudgeApi() {
   const body = {
     api_base: document.getElementById('jaBase').value.trim(),
     model: document.getElementById('jaModel').value.trim(),
-    recent_max: Number(document.getElementById('jaRecent').value) || 3,
+    recent_max: Number(document.getElementById('jaRecent').value) || 12,
     daily_limit: Number(document.getElementById('jaLimit').value) || 0,
     fallback_chance: Number(document.getElementById('jaFallback').value) || 0,
     cache_seconds: Number(document.getElementById('jaCache').value) || 0,
-    recent_chars: Number(document.getElementById('jaChars').value) || 60,
+    recent_chars: Number(document.getElementById('jaChars').value) || 250,
     burst_enable: document.getElementById('jaBurstEnable').checked,
     inflight_lock: document.getElementById('jaInflightLock').checked,
     burst_settle: numOr('jaSettle', 3.5),
@@ -1496,6 +1522,10 @@ async function saveJudgeApi() {
     followup_enable: document.getElementById('jaFollowupEnable').checked,
     followup_gap: numOr('jaFollowupGap', 120),
     unknown_reply: document.getElementById('jaUnknownAsk').checked ? 'ask' : 'silent',
+    persona_inject: document.getElementById('jaPersonaInject').checked,
+    persona_max_chars: numOr('jaPersonaChars', 400),
+    include_last_bot: document.getElementById('jaLastBot').checked,
+    context_inject: document.getElementById('jaCtxInject').checked,
     enable: document.getElementById('jaEnable').checked,
     budget_gate: document.getElementById('jaBudget').checked,
     use_reply_chance: document.getElementById('jaChance').checked,
@@ -1613,6 +1643,42 @@ async function testJudge() {
     + ` · 判官输出 ${esc(r.verdict)} · ${esc(r.source)} · ${r.ms}ms`;
 }
 
+const MEM_STATUS = {expired:'已过期', evicted:'被挤掉', superseded:'被更新取代', live:''};
+
+function renderMems(items) {
+  const el = document.getElementById('memlist2');
+  if (!el) return;
+  el.innerHTML = items.length ? items.map(m => {
+    const tags = [
+      m.kind ? `<span class="meta"> · ${esc(m.kind)}</span>` : '',
+      m.due ? `<span class="meta"> · 计划 ${esc(m.due)}</span>` : '',
+      m.pinned ? `<span class="meta"> · 置顶</span>` : '',
+      MEM_STATUS[m.status] ? `<span class="meta" style="color:#d9534f"> · ${MEM_STATUS[m.status]}</span>` : '',
+    ].join('');
+    return `<li style="display:flex;gap:8px;align-items:flex-start">
+      <span style="flex:1"><span class="meta">${esc(m.at)} · QQ ${esc(m.uid)}</span>${tags}<br>${esc(m.text)}</span>
+      <button style="padding:2px 8px;font-size:11px;flex:none" onclick="pinMemory(${m.id},${m.pinned ? 0 : 1})">${m.pinned ? '取消置顶' : '置顶'}</button>
+      <button style="padding:2px 8px;font-size:11px;flex:none" onclick="delMemory(${m.id})">删</button>
+    </li>`;
+  }).join('') : '<li class="empty">还没有记忆</li>';
+}
+
+async function loadMemories() {
+  const uid = (document.getElementById('memFilter')?.value || '').trim();
+  const dead = document.getElementById('memDead')?.checked ? 1 : 0;
+  const r = await (await fetch(`/api/memories?uid=${encodeURIComponent(uid)}&include_dead=${dead}&limit=200&t=${Date.now()}`)).json();
+  renderMems(r.items || []);
+}
+
+async function pinMemory(id, pinned) {
+  const r = await (await fetch('/api/memories/pin', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({id, pinned: !!pinned})
+  })).json();
+  if (!r.ok) { alert(r.msg); return; }
+  loadMemories();
+}
+
 async function delMemory(id) {
   if (!confirm('删掉这条记忆？')) return;
   const r = await (await fetch('/api/memories/delete', {
@@ -1622,7 +1688,7 @@ async function delMemory(id) {
   if (!r.ok) { alert(r.msg); return; }
   document.getElementById('msg').textContent = r.msg;
   setTimeout(() => document.getElementById('msg').textContent = '', 4000);
-  refresh();
+  loadMemories();
 }
 
 async function clearAllMemories() {

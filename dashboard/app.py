@@ -156,25 +156,58 @@ def port_open(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
-def read_memories(limit: int = 30) -> list[dict]:
-    """Return the most recent long-term memories."""
+def read_memories(
+    limit: int = 40, uid: str = "", include_dead: bool = False
+) -> list[dict]:
+    """Return memories, newest (and pinned) first.
+
+    ``status`` distinguishes expiry from eviction: they used to share the same
+    marker, so 「周五要玩警觉小队」 showed as 「已过期」 two seconds after it was
+    written, which made the whole store look broken.
+    """
     if not MEM_DB.exists():
         return []
+    where: list[str] = []
+    args: list = []
+    if uid:
+        where.append("uid = ?")
+        args.append(uid)
+    if not include_dead:
+        where.append("superseded_by IS NULL")
+    sql = (
+        "SELECT id, uid, text, slot, kind, created, due, superseded_by, "
+        "COALESCE(pinned, 0) FROM facts"
+    )
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY COALESCE(pinned, 0) DESC, created DESC LIMIT ?"
+    args.append(limit)
     con = sqlite3.connect(f"file:{MEM_DB}?mode=ro", uri=True, timeout=5)
     try:
-        rows = con.execute(
-            "SELECT id, uid, text, created FROM facts ORDER BY created DESC LIMIT ?", (limit,)
-        ).fetchall()
+        rows = con.execute(sql, args).fetchall()
     except sqlite3.Error:
         return []
     finally:
         con.close()
+
+    def status(superseded) -> str:
+        if superseded == -1:
+            return "expired"
+        if superseded == -2:
+            return "evicted"
+        return "superseded" if superseded else "live"
+
     return [
         {
             "id": r[0],
             "uid": r[1],
             "text": r[2],
-            "at": datetime.fromtimestamp(r[3]).strftime("%m-%d %H:%M"),
+            "slot": r[3] or "",
+            "kind": r[4] or "",
+            "at": datetime.fromtimestamp(r[5]).strftime("%m-%d %H:%M"),
+            "due": datetime.fromtimestamp(r[6]).strftime("%m-%d") if r[6] else "",
+            "status": status(r[7]),
+            "pinned": bool(r[8]),
         }
         for r in rows
     ]
@@ -722,9 +755,40 @@ async def ltm_add(request: Request) -> JSONResponse:
 
 
 @app.get("/api/memories")
-def memories() -> JSONResponse:
-    """Return recent memories."""
-    return JSONResponse({"items": read_memories()})
+def memories(uid: str = "", limit: int = 60, include_dead: int = 0) -> JSONResponse:
+    """Return memories; ``uid`` filters one person, ``include_dead=1`` adds dead rows."""
+    limit = max(1, min(500, limit))
+    return JSONResponse(
+        {
+            "items": read_memories(
+                limit=limit, uid=uid.strip(), include_dead=bool(include_dead)
+            )
+        }
+    )
+
+
+@app.post("/api/memories/pin")
+async def pin_memory(request: Request) -> JSONResponse:
+    """Pin/unpin a memory so it always wins an injection slot."""
+    body = await request.json()
+    try:
+        fid = int(body.get("id") or 0)
+    except (TypeError, ValueError):
+        fid = 0
+    if not fid:
+        return JSONResponse({"ok": False, "msg": "缺少 id"})
+    pinned = 1 if body.get("pinned") else 0
+    con = sqlite3.connect(MEM_DB, timeout=10)
+    try:
+        cur = con.execute("UPDATE facts SET pinned = ? WHERE id = ?", (pinned, fid))
+        con.commit()
+    except sqlite3.Error as exc:
+        return JSONResponse({"ok": False, "msg": f"置顶失败：{exc}"})
+    finally:
+        con.close()
+    if not cur.rowcount:
+        return JSONResponse({"ok": False, "msg": "没找到这条记忆"})
+    return JSONResponse({"ok": True, "msg": "已置顶" if pinned else "已取消置顶"})
 
 
 @app.post("/api/memories/delete")
@@ -1990,6 +2054,9 @@ def get_judge_api() -> JSONResponse:
     data.setdefault("budget_gate", True)
     data.setdefault("use_reply_chance", False)
     data.setdefault("daily_limit", 50000)
+    data.setdefault("recent_max", 12)
+    data.setdefault("recent_chars", 250)
+    data.setdefault("include_last_bot", True)
     data.setdefault("judge_delay", 2.0)
     data.setdefault("reply_gap", 6)
     data.setdefault("inflight_ttl", 45)
@@ -2007,6 +2074,9 @@ def get_judge_api() -> JSONResponse:
     data.setdefault("followup_enable", True)
     data.setdefault("followup_gap", 120)
     data.setdefault("unknown_reply", "silent")
+    data.setdefault("persona_inject", True)
+    data.setdefault("persona_max_chars", 400)
+    data.setdefault("context_inject", True)
     return JSONResponse(data)
 
 
@@ -2053,6 +2123,9 @@ async def save_judge_api(request: Request) -> JSONResponse:
         "followup_gap",
         "unknown_reply",
         "summon",
+        "persona_inject",
+        "persona_max_chars",
+        "context_inject",
     ):
         if key in body:
             data[key] = body[key]
