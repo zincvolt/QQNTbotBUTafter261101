@@ -260,6 +260,7 @@ DeepSeek 开放平台账单 = 四路之和，dashboard「总览 → 全账户 To
 | 报 402 | 余额不足，去平台充值 |
 | 回的还是很机械 | 可能还在本地模式，`/用量` 看 mode |
 | 审查不生效 | 当前不是第三方模式，或该群没开 |
+| 模型不调工具（搜索/表情/记忆都不调，只凭已有知识答） | provider 的 `modalities` 少了 `tool_use`。`tool_loop_agent_runner._func_tool_for_provider()` 只要 modalities 非空且不含 `tool_use` 就把 tools 整个清空，模型连工具列表都看不到。deepseek 条目必须是 `["text","image","tool_use"]`；本地 `local-llama` 是空列表（空列表=不过滤）所以本地模式一直正常。改完要重启 AstrBot |
 
 ---
 
