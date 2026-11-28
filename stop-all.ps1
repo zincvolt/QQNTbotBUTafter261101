@@ -19,11 +19,14 @@ Repair-Env
 if ($KeepQQ) {
     Write-Host '=== QQ + NapCat: kept ==='
 } else {
-    Write-Host '=== QQ + NapCat ==='
-    $qq = @(Get-Process QQ -ErrorAction SilentlyContinue)
+    Write-Host '=== QQ + NapCat (bot client only) ==='
+    # 只停补丁版 QQ（C:\Program Files\Tencent\QQNT）。用户自己的旧版 QQ
+    # （D:\QQ\Bin\QQ.exe 9.7.x + 它的 TXPlatform）与机器人互不影响，一律不碰。
+    # 裸 Get-Process QQ 会把两个都杀掉，那是 2026-11-28 踩过的坑。
+    $qq = @(Get-BotQQProcess)
     if ($qq.Count -gt 0) {
         foreach ($p in $qq) {
-            Write-Host "  QQ pid $($p.Id)"
+            Write-Host "  bot QQ pid $($p.Id)"
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         }
         $released = $false

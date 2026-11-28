@@ -93,19 +93,25 @@ Start-PythonService -Port 6185 -Label 'astrbot' -Python $BotPython `
     -Arguments @('main.py') -WorkingDirectory 'D:\QQNTBOT\apps\AstrBot' -Timeout 120 | Out-Null
 
 Write-Host '=== QQ + NapCat ==='
-if (Get-Process QQ -ErrorAction SilentlyContinue) {
-    Write-Host '      QQ already running'
-} else {
-    if (Test-Path (Join-Path $QQNT 'QQ.exe')) {
-        if ($global:BotDetach) {
-            Start-Detached -FilePath (Join-Path $QQNT 'QQ.exe') -WorkingDirectory $QQNT | Out-Null
-        } else {
-            Start-Hidden -FilePath (Join-Path $QQNT 'QQ.exe') -WorkingDirectory $QQNT | Out-Null
-        }
-        if (Wait-Port 6099 120) { Write-Host '      NapCat webui ready' } else { Write-Host '      WARN: 6099 not up' -ForegroundColor Yellow }
+# Only the patched QQ under $QQNT loads NapCat. The user's own QQ (D:\QQ 9.7.x)
+# may be running at the same time and the two coexist fine, so a bare
+# Get-Process QQ must not count as "the bot client is already up".
+$botQQExe = Join-Path $QQNT 'QQ.exe'
+$botQQ = @(Get-BotQQProcess -Root $QQNT)
+if (Test-Port 6099) {
+    Write-Host '      NapCat webui already up (6099)'
+} elseif ($botQQ.Count -gt 0) {
+    Write-Host "      bot QQ already running (pid $($botQQ[0].Id)), waiting for 6099"
+    if (Wait-Port 6099 120) { Write-Host '      NapCat webui ready' } else { Write-Host '      WARN: 6099 not up' -ForegroundColor Yellow }
+} elseif (Test-Path $botQQExe) {
+    if ($global:BotDetach) {
+        Start-Detached -FilePath $botQQExe -WorkingDirectory $QQNT | Out-Null
     } else {
-        Write-Host "      WARN: QQ.exe missing under $QQNT" -ForegroundColor Yellow
+        Start-Hidden -FilePath $botQQExe -WorkingDirectory $QQNT | Out-Null
     }
+    if (Wait-Port 6099 120) { Write-Host '      NapCat webui ready' } else { Write-Host '      WARN: 6099 not up' -ForegroundColor Yellow }
+} else {
+    Write-Host "      WARN: QQ.exe missing under $QQNT" -ForegroundColor Yellow
 }
 # Live QR page: renders the current NapCat login QR on demand, never stale.
 Start-PythonService -Port 6191 -Label 'QR page' -Python $BotPython `

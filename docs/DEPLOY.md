@@ -106,6 +106,14 @@
 自动顺序：版本守卫 → 路由 → 判官 → OCR → AstrBot → QQ/NapCat → 控制台，需要扫码时弹二维码页。
 停：`.\stop-all.ps1`。只重启 AstrBot（QQ 不断线）：`scripts\restart-astrbot.ps1`。
 
+**机器人 QQ 和你自己的 QQ 是两套，可以同时开**：
+- 机器人宿主 = `C:\Program Files\Tencent\QQNT`（9.9.25，打了 NapCat 补丁）
+- 自己的 QQ 常见装在别处（比如 `D:\QQ`），与本项目无关
+
+所以 `start-all.ps1` / `stop-all.ps1` 都按**可执行文件路径**识别机器人 QQ（`scripts\_common.ps1` 的 `Get-BotQQProcess`），
+不会碰你自己的 QQ、`TXPlatform.exe`、`QQUrlMgr.exe`。判断依据是路径，不是进程名——
+裸 `Get-Process QQ` 会把两个都算进去，导致「明明开了 QQ，机器人却起不来」。
+
 **铁律**：改 AstrBot 配置/插件/人格**绝不重启 QQ**，会要重新扫码。
 
 ---
@@ -141,6 +149,8 @@ netstat -ano | findstr /R ":8080 :8082 :6185 :6199 :6190 :6099"
 | 本地模式内存爆 | 9B 吃 ~9.7GB，切第三方模式：`/切换 api 第三方` |
 | 表情标记变乱码 | `&&...&&` 白名单校验问题，见 HANDOFF.md §6 待办 |
 | 重启 QQ 后要扫码 | 正常，QQ 登录态不持久；尽量不要重启 QQ |
+| 二维码页空白 / 转圈 / 报 10061 | 6191 只是渲染层，图来自 NapCat WebUI(6099)。先 `netstat -ano \| findstr :6099`：没监听 = 机器人 QQ 没起（NapCat 没加载），不是二维码坏了。看是不是 `C:\Program Files\Tencent\QQNT` 的 QQ 没在跑——你自己那个 QQ 开着不算 |
+| `start-all` 说 QQ 已经在跑却起不来机器人 | 2026-11-28 前的老问题，裸 `Get-Process QQ` 把用户自己的 QQ 当成了机器人。现已按路径识别，更新 `scripts\_common.ps1` 即可 |
 
 ---
 

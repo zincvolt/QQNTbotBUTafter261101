@@ -73,6 +73,36 @@ function Stop-Port {
     return $false
 }
 
+function Get-BotQQProcess {
+    # Returns only the patched QQ that hosts NapCat.
+    #
+    # The user runs a second, older QQ (D:\QQ\Bin\QQ.exe 9.7.x) for daily use and
+    # the two coexist fine. A bare Get-Process QQ matches both, which is how the
+    # start script used to skip launching the bot client and left 6099 dead.
+    # Never touch the non-bot install: no QQ, no TXPlatform, no QQUrlMgr.
+    param([string]$Root = 'C:\Program Files\Tencent\QQNT')
+
+    $found = @()
+    foreach ($p in @(Get-Process -Name 'QQ' -ErrorAction SilentlyContinue)) {
+        $path = ''
+        try { $path = $p.Path } catch { }
+        if ($path -and $path.StartsWith($Root, 'OrdinalIgnoreCase')) { $found += $p }
+    }
+    if ($found.Count -eq 0 -and (Test-Port 6099)) {
+        # Path can be unreadable right after launch; fall back to whoever owns the
+        # NapCat WebUI port, but still verify it belongs to the bot install.
+        foreach ($ownerId in @(Get-PortPid 6099)) {
+            if (-not $ownerId) { continue }
+            $proc = Get-Process -Id $ownerId -ErrorAction SilentlyContinue
+            if (-not $proc) { continue }
+            $path = ''
+            try { $path = $proc.Path } catch { }
+            if ($path -and $path.StartsWith($Root, 'OrdinalIgnoreCase')) { $found += $proc }
+        }
+    }
+    return $found
+}
+
 function Start-Detached {
     # Launch through WMI so the new process belongs to WmiPrvSE, not to this
     # shell. Closing the terminal (or the job object of whatever started us)
