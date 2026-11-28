@@ -17,12 +17,12 @@
 |---|---|---|
 | **access** | 统一斜线指令三档鉴权（公开/管理/超管）+ 加载时重排全部消息 handler 优先级；对外稳定契约 `unified_perm`、`card_render` | [access.md](access.md) |
 | **apimode** | 本地/第三方模式切换与真相（`provider_id`）、token 额度闸、输出审查、provider 守护；靠改写配置文件与 basicz/判官耦合 | [apimode.md](apimode.md) |
-| **judge** | 判官（群聊选择性接话）：判定要不要开口 + 话段聚合/在途硬锁/追文/额度短路，双后端 `judge.json` + `judge_api.json`；2026-11-23 从框架内置星拆出 | [judge.md](judge.md) |
+| **judge** | 判官 1.1.4（群聊选择性接话）：判定要不要开口 + 白名单前置短路/接话关群只留指令/话段聚合/在途硬锁/追文/额度短路，双后端 `judge.json` + `judge_api.json`，连续时间线（含自己发言）+ 人格注入 + 主模型群聊注入；2026-11-23 从框架内置星拆出 | [judge.md](judge.md) |
 | **basicz** | 群聊基础行为层：要不要开口 → 改 prompt 与图片 → 改回复；6 个钩子串成链，单向依赖 access | [basicz.md](basicz.md) |
 | **creator** | 创造者专属通道：`tell_creator` 工具、日志监控、健康探测、好感度、主动搭话（全走创造者私聊） | [creator.md](creator.md) |
 | **dice** | 骰娘：精确匹配 `/r`（5 个别名），`maxsize` 指令钩子三分支全 `stop_event`，纯函数掷骰 | [dice.md](dice.md) |
 | **furcon** | 兽聚倒计时/活动/运势/统计卡片，自解析指令 + 定时播报，命中即发图不进模型 | [furcon.md](furcon.md) |
-| **ltm** | 长期记忆：抽取/去重/过期清理/注入 `req.system_prompt`；私聊即时学、群聊扫 `data_v4.db` | [ltm.md](ltm.md) |
+| **ltm** | 长期记忆 1.3.0：抽取/去重/分层注入（profile 2 + event 2）/计划带日期；过期与淘汰分开、注入带归属署名；私聊即时学、群聊扫 `data_v4.db` | [ltm.md](ltm.md) |
 | **private_settle** | 私聊话段合并（1.0.2）：连发几条合成一条用户消息再回一次，等 `settle` + `min_gap`、`merge_window` 兜底；不送判官 | [private_settle.md](private_settle.md) |
 | **repeat** | 复读机：群聊纯文本重复计数达标后原文复读 + `stop_event`，不落库无面板 | [repeat.md](repeat.md) |
 | **vision_context** | 群图上下文：后台给白名单图生成文字描述（sha256 去重）写入 `captions`，回复时注入 `req.system_prompt` | [vision_context.md](vision_context.md) |
@@ -62,7 +62,7 @@
 - **指令钩子** `@filter.command(...)`：被 access 归到 `CMD_BAND = maxsize-10`，指令权限不足到不了 handler。
 - **纯监听** `event_message_type(ALL/GROUP_MESSAGE)`：被 access 归到 `LISTENER_BAND = maxsize-100`，始终晚于指令。
 - **响应阶段钩子**（`on_waiting_llm_request` / `on_llm_request` / `on_llm_response` / `on_decorating_result` / `after_message_sent`）：**不属于** `AdapterMessageEvent`，不受 access 分档重排影响，各插件用各自 `priority` 竞争。
-- 关键顺序：`private_settle(maxsize)` 等待合并 → `basicz` gate(默认 0) → 各 `on_llm_request` 注入（basicz/ltm/vision_context/websearch 同默认 0，同档顺序待确认）→ `on_decorating_result`。
+- 关键顺序：`private_settle(maxsize)` 等待合并 → `basicz` gate(默认 0) → 各 `on_llm_request` 注入（ltm `priority=1` 先写记忆块，basicz/vision_context/websearch 默认 0，判官 -1 最后写群时间线）→ `on_decorating_result`。
 
 ## 五、新增插件时
 

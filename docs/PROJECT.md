@@ -129,32 +129,25 @@ QQNT 9.9.25（替换过 QQ.exe + dbghelp.dll 绕过文件校验）
 
 ## 6. 长期记忆
 
-- 存储：`data\memory.db`，表 `facts(uid, text, emb, created, slot, value, source, superseded_by, conf)`
-- 向量：bge-small-zh（NPU，8097），余弦相似度召回，阈值 0.32，去重 0.92
-- 提取：**每 90 秒**扫一次群历史，每轮最多 4 个人，同一个人 300 秒冷却；
-  对话中被回复的消息另外即时抽一次（45 秒冷却）
+> 2026-11-25 1.3.0 重构（分层 + 语义修正），细节见 `docs/plugins/ltm.md §9`。
+
+- 存储：`data\memory.db`，表 `facts(uid, text, emb, created, used, hits, slot, value, source, superseded_by, conf, kind, due, pinned)`
+- 分类：`kind` 决定注入配额 —— `profile`（住哪/是谁/养了什么/喜欢什么，长期有效）、`event`（activity/habit，有时效）、`plan`（有明确日期的计划，`due` 存真实时间戳）、`other`
+- 向量：bge-small-zh（NPU，8097）；召回时 profile 不看时间也**不设相似度门槛**，event 限 14 天内且余弦 ≥0.45
+- 提取：`scan_interval`（线上 3000 秒）扫一次群历史，每轮最多 3 个人，同一人 1800 秒冷却；私聊回复时另抽一次（900 秒冷却）
 - 提取算法（三段）：
-  1. **粗筛（纯规则，不花 token）**：只剔除 `/指令`、纯表情、纯标点、问句。
-     像「南京这破班真上不动了」这种省略主语的口语**必须放行**——群聊里没人
-     说「我喜欢X」这种完整句，用规则挖事实的命中率实测只有 0.6%
-  2. **标注（模型）**：把该人最近 ≤8 条消息编号送上，模型只输出
-     `编号|槽位|值` 或 `编号|NONE`，槽位限定 10 个
-  3. **成句（纯规则）**：`slot+value` 走模板 + 去冗余前缀，
-     不再让模型多跑一次改写
-- 防编造：**值必须是原话里连续出现的几个字**（去掉标点后做子串判断），
-  点不到就丢弃；3 字以上允许 80% 字符重合（容忍语序微调）
-- 兜底：模型不可用/返回空 → 退回规则挖掘「我喜欢猫」这类完整断言，不会全空转
-- 去重：文本 → 值 → 同槽位子串（旧记录标 `superseded_by` 作废）→ 向量 0.92
-- 过期：`activity` 3 天 / `habit` 45 天 / 无槽位老条目 180 天，先标
-  `superseded_by=-1`，同一轮清理再**物理删除**（删前整行归档到
-  `data\ltm_purged.jsonl`）；`purge_enabled: false` 可退回只标记不删
-- 时间戳：`activity`/`habit` 这两类说的是「最近在干嘛」，会过期，注入时自动带
-  （`对方在做每日任务（2周前）`）；`pet`/`name` 这类长期事实不带时间
-- 日常不重复记：同一人 `activity`/`habit` 在 4 天内出现字面高度重合（字符集
-  Jaccard ≥ 0.6，如「刷每日任务」「做每日任务」）的记录，只留一条。
-  换城市不算重复——`在南京上班`/`在杭州上班` Jaccard 只有 0.43
-- 注入：最多 4 条，单条截 60 字，整块上限 600 字（约占 64K 上下文的 0.6%）；
-  文本相似 ≥0.85 的记忆不重复进块
+  1. **粗筛（纯规则，不花 token）**：剔 `/指令`、纯表情、纯标点、问句；`MIN_BATCH=8` 条或等 `MAX_WAIT=1800` 秒才真正调用模型
+  2. **标注（模型）**：把该人最近 ≤40 条消息编号送上，模型输出 JSON `[{slot, value, ref}]`，槽位限 10 个（含 `plan`）
+  3. **成句（纯规则）**：`slot+value` 走 `SLOT_TEMPLATES`，不让模型再跑一次改写
+- **入库前三道（全免费）**：
+  1. `_clean_value` 去模型抄来的重复词（`喜欢喜欢`→`喜欢`、`在在`→`在`）
+  2. `_worth_storing` 丢一次性状态（`明天有早六`）、被动社交（`被谁扩列`）、无对象意向（`想约人`）
+  3. 同批相似度 ≥0.6 只留信息量大的那条（`周二周四各三节课` vs `每天3.6节课`）
+- 去重：同槽位值 → 文本 → 向量 0.88；单值槽位（name/age/location/identity/pet/relation）新值直接顶掉旧值
+- **过期与淘汰分开**：`superseded_by=-1` = 保质期到（activity 3 天 / habit 45 天 / plan 由 `due+1 天` 决定）；`-2` = 被同槽位上限（6 条）挤掉，**本身仍有效**；`>0` = 被更新或合并取代。`/记忆` 与面板分别显示「已过期 / 被挤掉了 / 已被更新取代」
+- **淘汰顺序**：只淘汰本轮之前就存在的行，按 `(created, id)` 从旧到新；`due>now` 的计划和 `pinned` 跳过。同批新写入不互相挤——这是「周五要玩警觉小队」刚记就显示已过期的根因
+- 注入：**profile 2 条 + event 2 条**（共 ≤4 条、单条 60 字、整块 600 字 ≈ 30-60 token）。块头点名「关于谁」，并声明「这是 TA 的事、不是你的经历；提到阿灰才是你；TA 问别人时别套」——防止把别人的事说成自己的
+- 观测：每次注入写 `hits+1` 和 `used`，并打 `[ltm] inject N/M mem(s)`；面板记忆页可按 QQ 号筛选、查看含已失效条目、置顶（`pinned` 免疫过期与淘汰）
 - 管理：控制台「最近记住的事」可逐条删 / 全清
 
 **设计原则**：宁可漏，不可错。行为归纳（"用户喜欢用调侃语气"）不是事实，全部拒绝。
@@ -250,8 +243,8 @@ manifest 从它同步。**改分类不会丢描述**，新分类才会是"请添
 
 | 控制 | 粒度 | 位置 | 说明 |
 |---|---|---|---|
-| 白名单 | 群 / 人 | AstrBot 配置 | 不在名单直接丢弃 |
-| 主动冒泡开关（无唤醒词选择性聊天，主特色） | 每群 | `group_flags.json` 的 `auto_chat`（控制台「群聊开关」/ `/群聊 冒泡开/关`） | 关掉后判官整体短路，只有召唤词/骰子；默认开 |
+| 白名单 | 群 / 人 | AstrBot 配置 | 不在名单直接丢弃；判官 1.1.4 起也前置短路，不烧判官 token（不给管理员豁免，群级结论不因某个人说话改变） |
+| 主动冒泡开关（无唤醒词选择性聊天，主特色） | 每群 | `group_flags.json` 的 `auto_chat`（控制台「群聊开关」/ `/群聊 冒泡开/关`） | 关掉后判官整体短路；1.1.4 起 **@ 它也不接**，该群只响应斜线指令（补的是 @ 走内置回复通道、绕过本开关的漏）；默认开 |
 | 召唤词直通 | 全局 | `data\judge.json` 的 `summon`（控制台） | 喊名字必回，不看概率闸 |
 | 每群回复预算 | 每群 | `data\reply.json`（控制台） | 10 分钟内最多 8 条，@ 和召唤也算 |
 | 主动回复概率 | 全局 | `data\reply.json`（控制台） | 判官判 1 后再按概率抽，默认 0.2 |
@@ -260,8 +253,8 @@ manifest 从它同步。**改分类不会丢描述**，新分类才会是"请添
 **三条路径的优先级**：
 
 ```
-@ 它            → 必回（计入预算）
-喊名字（召唤词） → 必回（计入预算）
+斜线指令        → 一律执行（不受下列任何一道闸影响）
+@ 它 / 喊名字    → 必回（计入预算）——但 auto_chat 关掉的群一律不接
 判官判 1        → 预算未满 + 概率命中 → 回
 其余            → 不回
 ```
@@ -449,6 +442,7 @@ SearXNG 不停：它是 Docker 容器（`restart=unless-stopped`），要停请 
 | `data\plugins\astrbot_plugin_judge\main.py`（原 `builtin_stars\astrbot\main.py`） | 主动接话缺会话时自动创建；`on_llm_response` 记录 bot 最近一句给第三方判官；`GeneratorExit` 不算错误（stop 事件时不再刷红字）。拆分后这 4 个钩子从内置星整体搬到插件，`on_llm_request`/`on_llm_response`/`after_message_sent` 用 `priority=-1` 锁定「排在外部插件之后」的原位置，`on_message` 靠 access 的 `JUDGE_BAND` 末档锁定原位置 |
 | `core\updater.py` | 禁止自动升级（`LOCAL_UPDATES_DISABLED`），保护剩余 2 处真正的内核补丁 |
 | `data\plugins\astrbot_plugin_meme_manager\main.py` | **插件补丁**（升级该插件会覆盖）：2026-11-23 `_apply_request_prompt` 在纯分类标记模式下先定策略——群聊按 `generation.emotion.probability` 掷骰，未命中的轮次直接 strip 表情提示并摘掉表情工具；私聊按 `data/meme_dm.json` 的 `off/llm/random` 走（`off` 不注入，`llm` 预置 `meme_manager_send_probability_hit=True` 把决定权交给模型）。原版每轮无条件注入分类表（12 分类 + 发送格式 + 防泄露说明，实测 817 字 ≈ 500 token），既白烧 token 又让模型倾向每条都配图 |
+| `data\plugins\astrbot_plugin_meme_manager\backend\meme_parser\parser.py` | **插件补丁**（升级该插件会覆盖）：2026-11-25 无效 `&&分类键&&` 还原成中文括号。原版对「独占一行但不在分类表里」的标记一律 consume 删除且不发图；模型经常把动作/神态写成 `&&趴下&&`（persona 与表情提示词都教了 `&&` 语法），于是动作凭空消失，用户只看到光秃秃一句话。现在无效 strict 标记会输出成 `（趴下）`，有效分类键行为不变；行内 `&&…&&` 不动。同步改了 `tests/parsing/test_meme_parser.py` 的 3 条断言。 |
 | `data\plugins\astrbot_plugin_meme_manager\utils.py`、`mixins\event_handlers.py` | **插件补丁**：`utils.dm_meme_mode()` 按 mtime 读私聊策略；`_inject_meme_prompt_impl` 在注入后给私聊追加一句「默认只回文字，情绪明显且贴切才配 1 张」，避免模型把「可以配图」当义务 |
 
 ---
