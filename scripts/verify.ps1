@@ -30,9 +30,17 @@ $patches = @(
     @{ name = "7 表情标记不吞动作";      file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_meme_manager\backend\meme_parser\parser.py"; pat = "还原成中文括号|无效的 &&" }
     @{ name = "8 判官白名单前置";        file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\group_chat_context.py"; pat = "def group_allowed" }
     @{ name = "9 接话关@也不接";         file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_judge\group_chat_context.py"; pat = "接话已关" }
+    @{ name = "10 曲名反向匹配";        file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_arcade\arcade_db.py"; pat = "def extract_songs" }
+    @{ name = "11 arcade 工具注册";     file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_arcade\main.py"; pat = "arcade_song|arcade_version" }
+    @{ name = "12 中二 rating 档位";    file = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_arcade\arcade_db.py"; pat = "def chunithm_bonus" }
 )
 foreach ($p in $patches) {
     Check-Step $p.name { (Select-String -Path $p.file -Pattern $p.pat -Quiet) -eq $true }
+}
+
+Check-Step "arcade.db 已导入(>1MB)" {
+    $f = "$ROOT\apps\AstrBot\data\plugins\astrbot_plugin_arcade\data\arcade.db"
+    (Test-Path $f) -and ((Get-Item $f).Length -gt 1MB)
 }
 
 Write-Host "`n=== 2. Python 语法编译检查 ===" -ForegroundColor Cyan

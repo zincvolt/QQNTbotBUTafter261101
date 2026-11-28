@@ -380,8 +380,9 @@ B、C 到达 → 文本/图片 append 进这一组，自己 stop_event 不回复
 | `apps\AstrBot\data\plugins\astrbot_plugin_access\` | 权限闸门：统一斜线指令鉴权（超管/管理/公开三级）、指令权限表在线编辑（/权限）、主动回复冲突仲裁（handler 分档替代 maxsize 力大砖飞）。`unified_perm.py`：统一权限判定模块，apimode/furcon/visionmode 已归并到此（取消各自 ADMINS 名单），meme_manager 走框架 PermissionType.ADMIN 同口径 |
 | `apps\AstrBot\data\plugins\astrbot_plugin_ltm\` | 记忆提取与召回 |
 | `apps\AstrBot\data\plugins\astrbot_plugin_vision_context\` | 群图释义、表情库索引、收集器 |
+| `apps\AstrBot\data\plugins\astrbot_plugin_arcade\` | 舞萌DX/中二节奏知识库：`data/arcade.db`（2826 曲 / 11413 谱，标准+DX 双谱定数、版本、国服有无）+ 19 篇机制文档；5 个 LLM 工具（查歌/筛选/算 rating/版本对比/查玩法），群聊命中曲名时把定数注入 system_prompt。曲目走 SQLite，不进向量库 |
 
-**每个插件注册了哪些钩子、往外交什么数据、和谁耦合** → 见 [docs/plugins/](plugins/)（自写 12 个逐份接口文档 + 官方/内置插件登记 + 跨插件契约速查表）。
+**每个插件注册了哪些钩子、往外交什么数据、和谁耦合** → 见 [docs/plugins/](plugins/)（自写 14 个逐份接口文档 + 官方/内置插件登记 + 跨插件契约速查表）。
 
 ---
 
