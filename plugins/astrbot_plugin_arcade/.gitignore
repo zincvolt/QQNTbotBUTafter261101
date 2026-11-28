@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+
+# 曲库（运行时由 importer.py 生成，重建见 README）
+*.db
+*.log
+.DS_Store

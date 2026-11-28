@@ -8,6 +8,7 @@
 - **自写插件**（14 个）：`author: local` / `zincvolt`，本项目的核心逻辑，逐份建文档。
 - **官方/内置插件**：只登记来源、版本、职责一句话，**不写接口文档**——它们随上游升级变动，且本项目不改其源码（meme_manager 的本地补丁例外，记在 [PROJECT.md §14](../PROJECT.md)）。
 - 文档中「待确认」= 全仓 grep 未找到明确消费方/赋值点，不臆测。所有 `文件:行号` 均按核对时的源码，行号会随改动漂移，以源码为准。
+- **源码放哪**：13 个插件在 `zincvolt/astrbot-plugin-<name>` 独立仓（本地镜像 `D:\QQNTBOT-repos`）；**arcade 例外，源码在主仓库 `plugins/astrbot_plugin_arcade/`**，没有独立仓。拷到 `apps/AstrBot/data/plugins/` 后跑 `python importer.py` 生成 `data/arcade.db` 即可用。
 
 ---
 

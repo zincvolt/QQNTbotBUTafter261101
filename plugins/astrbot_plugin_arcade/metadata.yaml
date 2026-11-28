@@ -1,0 +1,4 @@
+name: astrbot_plugin_arcade
+desc: 舞萌DX / 中二节奏知识库：2826 首全曲库（标准/DX 双谱、定数、谱师、版本、国服有无），玩法与 rating 算法、解禁机制、角色区域、版本史、黑话；群聊提到曲名自动带上定数，也可主动调工具查。整套 QQ 机器人方案主仓库：github.com/zincvolt/QQNTbotBUTafter261101
+author: zincvolt
+version: 1.0.0
